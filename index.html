@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Kalkulator Integral — Final</title>
+
+  <!-- KaTeX -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
+
+  <!-- Nerdamer (symbolic math) -->
+  <script src="https://cdn.jsdelivr.net/npm/nerdamer@1.1.11/nerdamer.core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/nerdamer@1.1.11/Algebra.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/nerdamer@1.1.11/Calculus.min.js"></script>
+
+  <style>
+    :root{
+      --bg:#0f1724;
+      --card:#0b1220;
+      --muted:#98a0b3;
+      --accent:#4f46e5;
+      --accent-2:#06b6d4;
+      --glass: rgba(255,255,255,0.04);
+    }
+    [data-theme="light"]{
+      --bg:#f7fafc;
+      --card:#ffffff;
+      --muted:#475569;
+      --glass: rgba(0,0,0,0.04);
+    }
+
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial;
+      background: linear-gradient(180deg,var(--bg) 0%, #071028 100%);
+      color: #e6eef8;
+      min-height:100vh;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:28px;
+      transition: background .2s, color .2s;
+    }
+    [data-theme="light"] body{
+      color: #0f1724;
+      background: linear-gradient(180deg,#f7fafc 0%, #dbeafe 100%);
+    }
+
+    .card{
+      width:100%;
+      max-width:900px;
+      background:var(--card);
+      border-radius:12px;
+      padding:22px;
+      box-shadow:0 10px 30px rgba(2,6,23,0.5);
+      border:1px solid rgba(255,255,255,0.03);
+    }
+
+    header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    h1{margin:0;font-size:1.6rem}
+    p.subtitle{margin:6px 0 0 0;color:var(--muted);font-size:0.95rem}
+
+    .controls{display:flex;gap:12px;margin-top:18px}
+    .controls .left{flex:1}
+    input[type="text"]{
+      width:100%;
+      padding:12px 14px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);
+      background:transparent;color:inherit;font-size:1rem;
+    }
+    .controls .right{display:flex;gap:8px;align-items:center}
+
+    button.btn{
+      padding:10px 14px;border-radius:10px;border:0;background:linear-gradient(90deg,var(--accent),var(--accent-2));
+      color:#fff;font-weight:600;cursor:pointer;
+    }
+    button.ghost{
+      background:none;border:1px solid var(--muted);color:var(--muted);padding:8px 10px;border-radius:8px;cursor:pointer;
+    }
+
+    #resultBox{margin-top:22px;text-align:center;}
+    #resultRendered{font-size:1.2rem;margin-top:6px;min-height:2.8rem}
+    #resultPlain{color:var(--muted);margin-top:8px}
+
+    #stepsBox{
+      margin-top:16px;
+      background: rgba(255,255,255,0.03);
+      border-radius:10px;
+      padding:14px;
+      text-align:left;
+      color: #e6eef8;
+      line-height:1.6;
+      display:none;
+      font-size:0.98rem;
+    }
+    [data-theme="light"] #stepsBox{ background: rgba(0,0,0,0.03); color: #0f1724; }
+
+    .step{margin-bottom:12px}
+    .muted{color:var(--muted)}
+    .note{font-size:0.9rem;color:var(--muted);margin-top:8px}
+
+    @media(max-width:700px){
+      .controls{flex-direction:column}
+      header{gap:8px}
+    }
+  </style>
+</head>
+<body>
+  <main class="card" role="main" aria-labelledby="title">
+    <header>
+      <div>
+        <h1 id="title">Kalkulator Integral — Final</h1>
+        <p class="subtitle">Masukkan fungsi terhadap variabel <code>x</code>. Contoh: <code>x^2</code>, <code>x*sin(x)</code>, <code>(2*x+3)*(x^2+1)</code></p>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <button id="themeToggle" class="ghost" aria-pressed="false">🌙 Mode Gelap</button>
+      </div>
+    </header>
+
+    <div class="controls" aria-hidden="false">
+      <div class="left">
+        <input id="inputFunction" type="text" inputmode="text" placeholder="Masukkan fungsi di sini, mis: 3*x^3 + 2*x^2 + x + 1" />
+      </div>
+      <div class="right">
+        <button id="solveBtn" class="btn">Hitung</button>
+        <button id="stepsToggle" class="btn" style="display:none">Tampilkan Langkah</button>
+      </div>
+    </div>
+
+    <div id="resultBox" hidden>
+      <p class="muted">Hasil:</p>
+      <div id="resultRendered" aria-live="polite"></div>
+      <div id="resultPlain"></div>
+      <div id="explainShort" class="note" style="display:none"></div>
+    </div>
+
+    <div id="stepsBox" aria-live="polite"></div>
+  </main>
+
+  <script>
+  // ---------- Utilities & Theme ----------
+  const themeToggle = document.getElementById('themeToggle');
+  const htmlEl = document.documentElement;
+  function setTheme(mode){
+    if(mode === 'light'){
+      htmlEl.setAttribute('data-theme','light');
+      themeToggle.textContent = '☀️ Mode Terang';
+      themeToggle.setAttribute('aria-pressed','true');
+    } else {
+      htmlEl.removeAttribute('data-theme');
+      themeToggle.textContent = '🌙 Mode Gelap';
+      themeToggle.setAttribute('aria-pressed','false');
+    }
+    try{ localStorage.setItem('calc-theme', mode); }catch(e){}
+  }
+  themeToggle.addEventListener('click', ()=>{
+    const isLight = htmlEl.getAttribute('data-theme') === 'light';
+    setTheme(isLight ? 'dark' : 'light');
+  });
+  setTheme(localStorage.getItem('calc-theme') || 'dark');
+
+  // ---------- DOM refs ----------
+  const inputFunction = document.getElementById('inputFunction');
+  const solveBtn = document.getElementById('solveBtn');
+  const stepsToggle = document.getElementById('stepsToggle');
+  const resultBox = document.getElementById('resultBox');
+  const resultRendered = document.getElementById('resultRendered');
+  const resultPlain = document.getElementById('resultPlain');
+  const explainShort = document.getElementById('explainShort');
+  const stepsBox = document.getElementById('stepsBox');
+
+  // ---------- Helpers ----------
+  function safeNormalize(raw){
+    if(!raw) return '';
+    let s = raw.trim();
+    // remove trailing dx
+    s = s.replace(/\s*d\s*x\s*$/i, '');
+    // add * between parentheses: ")(" -> ")*("
+    s = s.replace(/\)\s*\(/g, ')*(');
+    // put multiplication between number and x: 2x -> 2*x, also between )x -> )*x
+    s = s.replace(/([0-9])\s*([a-zA-Z\(])/g, '$1*$2');
+    s = s.replace(/([a-zA-Z0-9\)])\s*\(/g, '$1*(');
+    // collapse spaces
+    s = s.replace(/\s+/g, '');
+    return s;
+  }
+
+  function toKaTeXFriendly(raw){
+  if(raw == null) return '';
+  let s = String(raw);
+
+  // (1) ubah frac normal   -> \frac{a}{b}
+  s = s.replace(/frac(\d+)(\d+)/g, '\\\\frac{$1}{$2}');
+  s = s.replace(/frac(\d+)\s*\*\s*(x\^\d+)/g, '\\\\frac{$1}{$2}');
+
+  // (2) pastikan bentuk pecahan umum -> \frac{a}{b}
+  s = s.replace(/\(\s*(\d+)\s*\/\s*(\d+)\s*\)/g, '\\\\frac{$1}{$2}');
+
+  // (3) ubah "int" -> "\int "
+  s = s.replace(/\bint\b/g, '\\\\int ');
+
+  // (4) Pastikan ada dx yang benar
+  s = s.replace(/,?\s*dx\b/g, '\\\\, dx');
+
+  // (5) ubah pangkat -> x^{3}
+  s = s.replace(/([a-zA-Z0-9])\^([\-]?[0-9]+)/g, '$1^{$2}');
+
+  // (6) hilangkan tanda kali "*"
+  s = s.replace(/\*/g, ' ');
+
+  // (7) Rapikan spasi
+  s = s.replace(/\s+/g, ' ').trim();
+
+  return s;
+}
+
+
+  // small gcd and fraction latex helper
+  function gcd(a,b){ a=Math.abs(a); b=Math.abs(b); while(b){ const t=a%b; a=b; b=t;} return a||1; }
+  function fracLatex(n,d){
+    n = Number(n); d = Number(d);
+    if(d===0) return String(n) + '/' + String(d);
+    const g = gcd(n,d);
+    n = n/g; d = d/g;
+    if(d === 1) return String(n);
+    if(n < 0) return '-\\\\frac{' + Math.abs(n) + '}{' + d + '}';
+    return '\\\\frac{' + n + '}{' + d + '}';
+  }
+
+  // ---------- Step generator ----------
+  function generateSteps(normalizedInput, rawResult){
+    const steps = [];
+    const inStr = normalizedInput;
+
+    // try polynomial (expand and split)
+    try{
+      const expanded = nerdamer(`expand(${inStr})`).toString(); // ex: 3*x^3+2*x^2+x+1
+      if(/^[0-9xX\^\+\-\*()\/]+$/.test(expanded) && expanded.toLowerCase().includes('x')){
+        steps.push('\\\\textbf{Langkah — aturan pangkat untuk setiap suku:}');
+        // normalize x -> 1*x, -x -> -1*x
+        let p = expanded.replace(/(^|[^0-9])x\b/g, '$11*x');
+        p = p.replace(/(^|[^0-9])\-x\b/g, '$1-1*x');
+        // split into parts
+        const parts = p.replace(/-/g,'+-').split('+').filter(Boolean);
+        parts.forEach(term => {
+          term = term.trim();
+          if(!term) return;
+          const m = term.match(/^(-?\d+)(?:\*x(?:\^(-?\d+))?)?$/);
+          if(m){
+            const coef = parseInt(m[1],10);
+            const exp = m[2] ? parseInt(m[2],10) : (term.includes('x') ? 1 : 0);
+            if(exp === 0){
+              steps.push('\\\\int ' + coef + ' \\, dx = ' + coef + 'x');
+            } else {
+              const newExp = exp + 1;
+              const numerator = coef;
+              const denominator = newExp;
+              const coefLatex = (Math.abs(numerator) % Math.abs(denominator) === 0)
+                ? String(numerator/denominator)
+                : fracLatex(numerator, denominator);
+              const termLatex = (coef === 1 ? 'x^{' + exp + '}' : (coef === -1 ? '-x^{' + exp + '}' : coef + ' x^{' + exp + '}'));
+              steps.push('\\\\int ' + termLatex + ' \\, dx = ' + coefLatex + ' x^{' + newExp + '}');
+            }
+          } else {
+            try{
+              const termRes = nerdamer(`integrate(${term},x)`).toString();
+              steps.push('\\\\int ' + term + ' \\, dx = ' + toKaTeXFriendly(termRes));
+            }catch(e){
+              steps.push('\\\\int ' + term + ' \\, dx = (langkah otomatis tidak tersedia)');
+            }
+          }
+        });
+        steps.push('\\\\textbf{Gabungkan semua hasil dan tambahkan } + C');
+        return steps;
+      }
+    }catch(e){
+      // ignore and try other patterns
+    }
+
+    // substitution: (a*x + b)^n
+    const powLinear = inStr.match(/^\(?([\-]?\d*)\*?x([+\-]\d+)?\)?\^\(?(\d+)\)?$/);
+    if(powLinear){
+      const aStr = powLinear[1];
+      const bStr = powLinear[2] || '+0';
+      const n = parseInt(powLinear[3],10);
+      const a = (aStr===''||aStr==='+')?1: (aStr==='-'? -1: parseInt(aStr,10));
+      const b = parseInt(bStr,10);
+      steps.push('\\\\textbf{Substitusi linier (u-sub):}');
+      const signB = b>=0? '+ ' + b : '- ' + Math.abs(b);
+      steps.push('Misal\\\\; u = ' + (a===1? 'x' : a+'x') + ' ' + signB + ', \\\\; du = ' + a + ' dx');
+      steps.push('dx = du/' + a);
+      steps.push('\\\\int (' + a + 'x ' + signB + ')^{' + n + '} dx = \\\\frac{1}{' + a + '} \\\\int u^{' + n + '} du');
+      steps.push('= \\\\frac{1}{' + a + '} \\\\cdot \\\\frac{u^{' + (n+1) + '}}{' + (n+1) + '} + C = ' + '\\\\frac{(' + a + 'x ' + signB + ')^{' + (n+1) + '}}{' + (a*(n+1)) + '} + C');
+      return steps;
+    }
+
+    // simple u-sub: x*sin(x^2), x*cos(x^2)
+    if(/x\*?sin\(x\^2\)|x\*?cos\(x\^2\)/.test(inStr)){
+      steps.push('\\\\textbf{Substitusi: } u = x^{2}');
+      steps.push('du = 2x dx \\\\Rightarrow x dx = du/2');
+      if(inStr.includes('cos(')){
+        steps.push('\\\\int x\\\\cos(x^{2}) dx = \\\\frac{1}{2} \\\\sin(x^{2}) + C');
+      } else {
+        steps.push('\\\\int x\\\\sin(x^{2}) dx = -\\\\frac{1}{2} \\\\cos(x^{2}) + C');
+      }
+      return steps;
+    }
+
+    // integration by parts common patterns
+    if(/x\*?exp\(|x\*?e\^|x\*?sin\(x\)|x\*?cos\(x\)|x\*?ln\(x\)/.test(inStr)){
+      steps.push('\\\\textbf{Integrasi parsial (u, dv):}');
+      if(/exp\(|e\^/.test(inStr)){
+        steps.push('Contoh: \\\\int x e^{x} dx. Pilih u = x, dv = e^{x} dx \\\\Rightarrow du = dx, v = e^{x}');
+        steps.push('\\\\int x e^{x} dx = x e^{x} - \\\\int e^{x} dx = e^{x}(x-1) + C');
+      } else if(inStr.includes('sin(')){
+        steps.push('\\\\int x \\\\sin x \\, dx = -x \\\\cos x + \\\\sin x + C');
+      } else if(inStr.includes('cos(')){
+        steps.push('\\\\int x \\\\cos x \\, dx = x \\\\sin x + \\\\cos x + C');
+      } else if(inStr.includes('ln(') || inStr.includes('log(')){
+        steps.push('\\\\int x \\\\ln x \\, dx = \\\\frac{x^{2}}{2} \\\\ln x - \\\\frac{x^{2}}{4} + C');
+      }
+      return steps;
+    }
+
+    // simple rules
+    if(inStr === '1/x' || inStr.includes('1/x')){
+      steps.push('\\\\textbf{Aturan: } \\\\int \\\\frac{1}{x} dx = \\\\ln|x| + C');
+      return steps;
+    }
+    if(inStr.includes('1/(x^2+1)') || inStr.includes('1/(x^2+1)')){
+      steps.push('\\\\textbf{Aturan: } \\\\int \\\\frac{1}{x^{2}+1} dx = \\\\arctan x + C');
+      return steps;
+    }
+
+    // fallback
+    steps.push('\\\\textbf{Hasil simbolik (langkah rinci tidak tersedia):}');
+    steps.push('\\\\text{Hasil } = ' + toKaTeXFriendly(rawResult));
+    steps.push('\\\\text{Coba masukkan polinomial atau bentuk yang dikenali (x*e^{x}, x*sin x, (ax+b)^{n}, dll.) untuk langkah rinci.}');
+    return steps;
+  }
+
+  // ---------- Main solve function ----------
+  function solveIntegral(){
+    const raw = inputFunction.value || '';
+    if(!raw.trim()){
+      alert('Masukkan fungsi terlebih dahulu!');
+      return;
+    }
+    const normalized = safeNormalize(raw);
+    try{
+      let rawResult = nerdamer(`integrate(${normalized}, x)`).toString();
+      // expand result for readability
+      try{ rawResult = nerdamer(`expand(${rawResult})`).toString(); }catch(e){}
+      const resultLatex = toKaTeXFriendly(rawResult);
+      const inputLatex = toKaTeXFriendly(normalized);
+
+      // generate steps and render them first (so user sees how did we get there)
+      const steps = generateSteps(normalized, rawResult);
+      stepsBox.innerHTML = '';
+      steps.forEach(s => {
+  const wrap = document.createElement('div');
+  wrap.className = 'step';
+  try {
+    // tambahkan backslash ke semua perintah LaTeX agar KaTeX membacanya dengan benar
+    s = s.replace(/textbf/g, '\\textbf')
+         .replace(/frac/g, '\\frac')
+         .replace(/int/g, '\\int')
+         .replace(/ /g, ' ');
+
+    wrap.innerHTML = katex.renderToString(s, {  
+      throwOnError: false,
+      displayMode: true
+    });
+  } catch (e) {
+    wrap.textContent = s;
+  }
+  stepsBox.appendChild(wrap);
+});
+
+// tambahkan sedikit style agar lebih rapi
+stepsBox.style.marginTop = "10px";
+stepsBox.style.display = "flex";
+stepsBox.style.flexDirection = "column";
+stepsBox.style.gap = "12px";
+
+
+      // render main result
+      const displayTex = `\\\\int ${inputLatex} \\\\, dx = ${resultLatex} + C`;
+      try{
+        const prettyResult = `\\int ${inputLatex} \\, dx = ${resultLatex} + C`;
+
+        resultDisplay.innerHTML = katex.renderToString(prettyResult, {
+        throwOnError: false,
+        displayMode: true
+        });
+
+      }catch(e){
+        resultRendered.textContent = `∫ ${normalized} dx = ${rawResult} + C`;
+      }
+      resultPlain.textContent = `∫ ${normalized} dx = ${rawResult} + C`;
+      explainShort.style.display = 'block';
+      explainShort.textContent = 'Hasil dihitung simbolik oleh Nerdamer; langkah di bawah memberikan gambaran umum (bukan bukti lengkap).';
+
+      // show UI
+      resultBox.hidden = false;
+      stepsBox.style.display = 'none';
+      stepsToggle.style.display = 'inline-block';
+      stepsToggle.textContent = 'Tampilkan Langkah';
+    }catch(err){
+      console.error('Error compute:', err);
+      alert('Terjadi kesalahan saat menghitung. Pastikan format fungsi valid (contoh: x^2, sin(x), e^x, ln(x), (x+1)*(x-2)).');
+    }
+  }
+
+  // toggle steps visibility
+  stepsToggle.addEventListener('click', ()=>{
+    if(stepsBox.style.display === 'none' || stepsBox.style.display === ''){
+      stepsBox.style.display = 'block';
+      stepsToggle.textContent = 'Sembunyikan Langkah';
+      stepsBox.scrollIntoView({behavior:'smooth', block:'center'});
+    } else {
+      stepsBox.style.display = 'none';
+      stepsToggle.textContent = 'Tampilkan Langkah';
+    }
+  });
+
+  // key enter and click
+  solveBtn.addEventListener('click', solveIntegral);
+  inputFunction.addEventListener('keydown', (e)=>{ if(e.key === 'Enter') solveIntegral(); });
+
+  // small convenience: empty input placeholder, don't auto-run
+  inputFunction.value = '';
+  </script>
+</body>
+</html>
